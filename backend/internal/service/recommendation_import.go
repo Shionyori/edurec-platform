@@ -58,13 +58,29 @@ type recommendationEnvelope struct {
 	RunID           string `json:"run_id"`
 	SnapshotRunID   string `json:"snapshot_run_id"`
 	Model           struct {
-		Name    string `json:"name"`
-		Version string `json:"version"`
-		Encoder string `json:"encoder"`
+		Name           string `json:"name"`
+		Version        string `json:"version"`
+		Encoder        string `json:"encoder"`
+		MultiInterestK int    `json:"multi_interest_k"`
 	} `json:"model"`
-	TopN       int                 `json:"top_n"`
-	UsersCount int                 `json:"users_count"`
-	Reasons    map[string][]string `json:"reasons"`
+	Method struct {
+		Recall string `json:"recall"`
+		Rank   string `json:"rank"`
+		Rerank string `json:"rerank"`
+	} `json:"method"`
+	Rollout struct {
+		Mode          string  `json:"mode"`
+		Percent       float64 `json:"percent"`
+		Seed          int     `json:"seed"`
+		PrimaryModel  string  `json:"primary_model"`
+		FallbackModel string  `json:"fallback_model"`
+		PrimaryUsers  int     `json:"primary_users"`
+		FallbackUsers int     `json:"fallback_users"`
+	} `json:"rollout"`
+	Diagnostics json.RawMessage     `json:"diagnostics"`
+	TopN        int                 `json:"top_n"`
+	UsersCount  int                 `json:"users_count"`
+	Reasons     map[string][]string `json:"reasons"`
 }
 
 // envelopePath 由主文件路径推出信封路径：a.json → a.meta.json
@@ -182,6 +198,7 @@ func (s *RecommendationImportService) Import() (*ImportResult, error) {
 	now := time.Now().Unix()
 	result := &ImportResult{}
 	pending := make([]repository.RecommendationUpsert, 0, len(raw))
+	reasonCovered := 0
 
 	for uidStr, rids := range raw {
 		id, err := strconv.ParseUint(uidStr, 10, 64)
@@ -201,10 +218,13 @@ func (s *RecommendationImportService) Import() (*ImportResult, error) {
 		for i, rid := range rids {
 			if _, ok := resourceSet[rid]; ok {
 				valid = append(valid, rid)
+				reason := ""
 				if i < len(rawReasons) {
-					reasons = append(reasons, rawReasons[i])
-				} else {
-					reasons = append(reasons, "")
+					reason = rawReasons[i]
+				}
+				reasons = append(reasons, reason)
+				if reason != "" {
+					reasonCovered++
 				}
 			} else {
 				result.SkippedResources++
@@ -241,7 +261,11 @@ func (s *RecommendationImportService) Import() (*ImportResult, error) {
 		}
 	}
 
-	s.recordRun(envelope, result, now)
+	reasonCoverage := 0.0
+	if result.ImportedResources > 0 {
+		reasonCoverage = float64(reasonCovered) / float64(result.ImportedResources)
+	}
+	s.recordRun(envelope, result, now, reasonCoverage)
 	return result, nil
 }
 
@@ -277,11 +301,15 @@ func (s *RecommendationImportService) existingResourceIDs(ids []uint) (map[uint]
 
 // recordRun 落一条运行记录。写失败只告警不报错：推荐已导入，不能让审计记录失败回滚结果。
 func (s *RecommendationImportService) recordRun(
-	env recommendationEnvelope, result *ImportResult, now int64,
+	env recommendationEnvelope, result *ImportResult, now int64, reasonCoverage float64,
 ) {
 	generatedAt := env.GeneratedAt
 	if generatedAt == 0 {
 		generatedAt = now
+	}
+	diagnostics := ""
+	if len(env.Diagnostics) > 0 && string(env.Diagnostics) != "null" {
+		diagnostics = string(env.Diagnostics)
 	}
 	run := &model.RecommendationRun{
 		RunID:             env.RunID,
@@ -289,6 +317,12 @@ func (s *RecommendationImportService) recordRun(
 		ModelName:         env.Model.Name,
 		ModelVersion:      env.Model.Version,
 		Encoder:           env.Model.Encoder,
+		RecallMethod:      env.Method.Recall,
+		MultiInterestK:    env.Model.MultiInterestK,
+		RolloutMode:       env.Rollout.Mode,
+		RolloutPercent:    env.Rollout.Percent,
+		ReasonCoverage:    reasonCoverage,
+		Diagnostics:       diagnostics,
 		GeneratedAt:       generatedAt,
 		TopN:              env.TopN,
 		UsersCount:        env.UsersCount,

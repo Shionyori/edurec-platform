@@ -360,3 +360,51 @@ func TestImportReadsEnvelopeRecordsRunAndReasons(t *testing.T) {
 		t.Fatalf("recommendation run_id = %q", recs.saved.RunID)
 	}
 }
+
+func TestImportRecordsMultiInterestRolloutAndDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	main := filepath.Join(dir, "recommendations.json")
+	meta := filepath.Join(dir, "recommendations.meta.json")
+	if err := os.WriteFile(main, []byte(`{"1": [101, 102]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(meta, []byte(`{
+		"contract_version": 1, "generated_at": 1700000000, "run_id": "20260101_000100",
+		"snapshot_run_id": "20260101_000000",
+		"model": {"name": "semantic_multi_interest_two_tower", "version": "v1", "encoder": "tfidf", "multi_interest_k": 4},
+		"method": {"recall": "multi_interest_two_tower", "rank": "quality_fusion", "rerank": "seen_filter + top_n"},
+		"rollout": {"mode": "canary", "percent": 10, "seed": 7, "primary_model": "semantic_multi_interest_two_tower", "fallback_model": "semantic_two_tower", "primary_users": 1, "fallback_users": 9},
+		"diagnostics": {"reason_coverage": 1.0, "interest": {"pairwise_cosine_mean": 0.37, "attn_entropy_mean": 1.76}},
+		"top_n": 20, "users_count": 1,
+		"reasons": {"1": ["匹配第 1 个兴趣方向：与《线性代数》相关", ""]}
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	recs := &fakeRecommendationRepository{}
+	runs := &fakeRecommendationRunRepository{}
+	svc := service.NewRecommendationImportService(recs, runs, newFakeUsers(1), newFakeResources(101, 102), main)
+
+	if _, err := svc.Import(); err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	if len(runs.created) != 1 {
+		t.Fatalf("runs created = %d, want 1", len(runs.created))
+	}
+	run := runs.created[0]
+	if run.RecallMethod != "multi_interest_two_tower" || run.MultiInterestK != 4 {
+		t.Fatalf("recall metadata = %+v", run)
+	}
+	if run.RolloutMode != "canary" || run.RolloutPercent != 10 {
+		t.Fatalf("rollout metadata = %+v", run)
+	}
+	if run.ReasonCoverage != 0.5 {
+		t.Fatalf("reason coverage = %v, want 0.5", run.ReasonCoverage)
+	}
+	if !strings.Contains(run.Diagnostics, "pairwise_cosine_mean") {
+		t.Fatalf("diagnostics not stored: %q", run.Diagnostics)
+	}
+	if recs.saved == nil || !strings.Contains(recs.saved.Reasons, "线性代数") {
+		t.Fatalf("reasons not persisted: %+v", recs.saved)
+	}
+}

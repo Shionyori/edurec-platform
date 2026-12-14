@@ -236,6 +236,12 @@ export interface RecommendationRun {
   model_name: string
   model_version: string
   encoder: string
+  recall_method?: string
+  multi_interest_k?: number
+  rollout_mode?: string
+  rollout_percent?: number
+  reason_coverage?: number
+  diagnostics?: string
   generated_at: number
   top_n: number
   users_count: number

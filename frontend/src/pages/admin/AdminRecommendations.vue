@@ -18,6 +18,37 @@ function percent(rate: number): string {
   return `${(rate * 100).toFixed(2)}%`
 }
 
+function rolloutLabel(row: RecommendationRun): string {
+  if (!row.rollout_mode) return '-'
+  const mode: Record<string, string> = { full: '全量', canary: '灰度', fallback: '回滚' }
+  const pct = typeof row.rollout_percent === 'number'
+    ? ` ${row.rollout_percent.toFixed(1)}%` : ''
+  return `${mode[row.rollout_mode] || row.rollout_mode}${pct}`
+}
+
+function interestSummary(row: RecommendationRun): string {
+  if (!row.diagnostics) return '-'
+  try {
+    const diag = JSON.parse(row.diagnostics) as {
+      interest?: { pairwise_cosine_mean?: number; attn_entropy_mean?: number }
+      offline?: { diversity?: { effective_heads?: number; category_entropy_mean?: number } }
+    }
+    const parts: string[] = []
+    if (typeof diag.interest?.pairwise_cosine_mean === 'number') {
+      parts.push(`余弦 ${diag.interest.pairwise_cosine_mean.toFixed(3)}`)
+    }
+    if (typeof diag.interest?.attn_entropy_mean === 'number') {
+      parts.push(`熵 ${diag.interest.attn_entropy_mean.toFixed(2)}`)
+    }
+    if (typeof diag.offline?.diversity?.effective_heads === 'number') {
+      parts.push(`有效头 ${diag.offline.diversity.effective_heads.toFixed(0)}`)
+    }
+    return parts.length ? parts.join(' · ') : '已记录'
+  } catch {
+    return '已记录'
+  }
+}
+
 onMounted(async () => {
   loading.value = true
   try {
@@ -95,6 +126,23 @@ onMounted(async () => {
         <el-table :data="runs" empty-text="暂无运行记录">
           <el-table-column prop="run_id" label="运行 ID" min-width="150" />
           <el-table-column prop="model_name" label="模型" min-width="200" />
+          <el-table-column label="召回方式" min-width="150">
+            <template #default="{ row }">{{ row.recall_method || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="灰度/回滚" width="110">
+            <template #default="{ row }">{{ rolloutLabel(row) }}</template>
+          </el-table-column>
+          <el-table-column label="兴趣 K" width="80">
+            <template #default="{ row }">{{ row.multi_interest_k || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="解释覆盖" width="100">
+            <template #default="{ row }">
+              {{ typeof row.reason_coverage === 'number' && row.reason_coverage > 0 ? percent(row.reason_coverage) : '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="多兴趣诊断" min-width="200">
+            <template #default="{ row }">{{ interestSummary(row) }}</template>
+          </el-table-column>
           <el-table-column prop="snapshot_run_id" label="数据快照" min-width="150" />
           <el-table-column label="生成时间" min-width="150">
             <template #default="{ row }">{{ fromUnix(row.generated_at) }}</template>

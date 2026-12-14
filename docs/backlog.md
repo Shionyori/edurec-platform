@@ -1,6 +1,6 @@
 # 待实现清单（Backlog）
 
-> 更新：2026-11-12
+> 更新：2026-12-14
 > 这是**跨仓总清单**：platform、engine、部署与研究的待办都在这里。
 > engine 仓库有一份只含 engine 自身的子集：`edurec-engine/docs/backlog.md`。
 > 关联：[`architecture.md`](architecture.md)、[`constraints.md`](constraints.md)、[`status.md`](status.md)
@@ -22,7 +22,9 @@
 - C2 在线 KG 边界：鉴权、限额、并发、熔断、请求 ID、readiness；
 - 推荐导入批量化 + 事务化；handler→repository 分层修复；
 - 离线/在线架构边界测试、架构文档与约束；
-- 文档分层（core / contracts / design / guides）。
+- 文档分层（core / contracts / design / guides）；
+- 多峰多兴趣生产化：`handoff.sh` 灰度/回滚开关、信封 rollout/reasons/diagnostics、
+  平台运行记录新字段与管理后台展示、engine `run_summary.json`。
 
 ---
 

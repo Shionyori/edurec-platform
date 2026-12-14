@@ -101,8 +101,12 @@ CONFIG_PATH=configs/config.yaml go run ./cmd/export_snapshot
   `{ "<user_id>": [<resource_id>, ...] }`（每用户 top-N，按相关性降序、已去重）。
 - 按平台库中实际存在的用户/资源过滤后，覆盖写入该用户的 `Recommendation` 缓存行。
 - 返回统计：`imported_users / skipped_users / imported_resources / skipped_resources`。
-- 同目录的 `<主文件名>.meta.json` 是可选旁挂信封（run_id、生成时间、模型、分数、理由）；
-  缺失/损坏不影响导入。
+- 同目录的 `<主文件名>.meta.json` 是可选旁挂信封（run_id、生成时间、模型、分数、理由、
+  多兴趣/回滚/诊断元信息）；缺失/损坏不影响导入。平台导入时记录 `model_name`、
+  `recall_method`、`multi_interest_k`、`rollout_mode/percent`、`reason_coverage`、
+  `diagnostics`，用于管理后台追溯与效果看板。
+- 多峰多兴趣通过 `TOWER_KIND=multi_interest` / `MULTI_INTEREST_ROLLOUT_PERCENT` 灰度，
+  `--rollback` 或 `TOWER_KIND=deterministic` 回滚；主文件格式不变。
 
 ## 6. ID、覆盖与服务语义
 

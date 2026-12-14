@@ -23,6 +23,11 @@ bash scripts/mock-users.sh
 
 # 4) 跑一轮推荐（导出 → 校验 → 训练 → 推理 → 校验 → 导入）
 bash scripts/handoff.sh
+
+# 可选：多峰多兴趣全量 / 灰度 10% / 回滚
+# TOWER_KIND=multi_interest MULTI_INTEREST_K=4 bash scripts/handoff.sh
+# TOWER_KIND=multi_interest MULTI_INTEREST_K=4 MULTI_INTEREST_ROLLOUT_PERCENT=10 bash scripts/handoff.sh
+# bash scripts/handoff.sh --rollback
 ```
 
 前置检查：
@@ -73,8 +78,8 @@ cd backend && go test ./... >/dev/null && echo "backend ok"
 
 ### 第 6 幕 · 管理后台 + 数据闭环（2 分钟）
 
-- 打开 `/admin`，展示推荐运行记录（run_id / 快照 / 模型 / 导入统计）与效果看板
-  （曝光/点击/CTR）。
+- 打开 `/admin` → 推荐管理，展示推荐运行记录（run_id / 快照 / 模型 / 召回方式 /
+  灰度/回滚 / 兴趣 K / 解释覆盖率 / 多兴趣诊断）与效果看板（曝光/点击/CTR）。
 - 终端演示链路（可选）：
 
 ```bash
@@ -88,6 +93,28 @@ bash scripts/handoff.sh --infer-only   # 用已有模型跑完导出→推理→
 
 - 说：快照进、排名 ID 出；契约 schema/fixtures/校验器在 engine 的 `contracts/v1`，
   平台用同一份 fixture 做导入测试，`handoff.sh` 交接前会校验。
+
+### 第 6.5 幕 · 多峰多兴趣灰度 / 回滚（可选，2 分钟）
+
+- 终端执行：
+
+```bash
+# 默认确定性基线
+bash scripts/handoff.sh
+# 多兴趣 10% 灰度（其余用户走确定性回退）
+TOWER_KIND=multi_interest MULTI_INTEREST_K=4 MULTI_INTEREST_ROLLOUT_PERCENT=10 \
+  bash scripts/handoff.sh
+# 回滚
+bash scripts/handoff.sh --rollback
+```
+
+- 回到管理后台刷新运行记录：展示 `semantic_multi_interest_two_tower` / `semantic_two_tower`、
+  `multi_interest_two_tower`、`灰度 10.0%` / `全量 100.0%` / `回滚 0.0%`、`K=4`、`解释覆盖 100%`、
+  多兴趣诊断（兴趣余弦、注意力熵、有效头数）。
+- 回到首页看卡片上的推荐理由：多兴趣为「匹配第 k 个兴趣方向：与《…》相关」，
+  回滚后为「与你学过的《…》相关」。
+- 说：主文件格式不变，platform 只读同一份 `recommendations.json`；模型按类型分目录保存，
+  灰度与回滚都通过 `handoff.sh` 环境变量/参数完成，不需要改平台代码。
 
 ### 第 7 幕 · 知识生成（可选，1 分钟）
 
@@ -108,6 +135,7 @@ bash scripts/handoff.sh --infer-only   # 用已有模型跑完导出→推理→
 | 推荐多久更新？ | 反映导出时刻快照；下一轮刷新后生效 |
 | 怎么证明有效？ | engine 离线指标 + 基线；平台运行记录/CTR/离线评估 |
 | 换模型要改平台吗？ | 不改；主文件形状与顺序语义不变即可 |
+| 多峰多兴趣怎么接入？ | engine 可选模型 `tower_kind=multi_interest`；平台 `TOWER_KIND=multi_interest` 切换，支持用户级灰度与 `--rollback` 回滚；信封与后台记录 rollout/诊断/理由 |
 | 两仓怎么防漂移？ | `contracts/v1` 单一来源 + fixtures + 同步/校验脚本 |
 
 ## 4. 出问题时的降级

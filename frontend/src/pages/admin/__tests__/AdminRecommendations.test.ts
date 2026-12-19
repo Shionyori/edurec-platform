@@ -29,6 +29,9 @@ describe('AdminRecommendations', () => {
       list: [{
         id: 1, run_id: '20260101_000000', snapshot_run_id: '20251231_000000',
         model_name: 'semantic_deterministic_two_tower', model_version: 'v1', encoder: 'tfidf',
+        recall_method: 'multi_interest_two_tower', multi_interest_k: 4,
+        rollout_mode: 'canary', rollout_percent: 10, reason_coverage: 1,
+        diagnostics: JSON.stringify({ interest: { pairwise_cosine_mean: 0.37, attn_entropy_mean: 1.76 } }),
         generated_at: 1700000000, top_n: 20, users_count: 4,
         imported_users: 4, skipped_users: 0, imported_resources: 80, skipped_resources: 0,
         created_at: 1700000001,
@@ -50,5 +53,9 @@ describe('AdminRecommendations', () => {
     expect(mockedRuns).toHaveBeenCalledWith(20)
     expect(wrapper.text()).toContain('20260101_000000')
     expect(wrapper.text()).toContain('semantic_deterministic_two_tower')
+    expect(wrapper.text()).toContain('multi_interest_two_tower')
+    expect(wrapper.text()).toContain('灰度 10.0%')
+    expect(wrapper.text()).toContain('100.00%')
+    expect(wrapper.text()).toContain('余弦 0.370')
   })
 })

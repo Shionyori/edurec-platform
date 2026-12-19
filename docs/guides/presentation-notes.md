@@ -47,8 +47,10 @@ edurec-platform 是教育资源推荐系统的**服务侧与数据治理侧**：
 
 ```bash
 # platform 仓库根目录
-bash scripts/handoff.sh               # 导出 → 校验快照 → 训练 → 推理 → 校验产物 → 导入
+bash scripts/handoff.sh               # 导出 → 校验快照 → 训练（默认确定性）→ 推理 → 校验产物 → 导入
 bash scripts/handoff.sh --infer-only  # 复用已有模型
+TOWER_KIND=multi_interest MULTI_INTEREST_ROLLOUT_PERCENT=10 bash scripts/handoff.sh  # 多兴趣灰度 10%
+bash scripts/handoff.sh --rollback    # 回滚确定性模型
 ```
 
 手动步骤与校验点见 [`data-handoff.md`](data-handoff.md)。
@@ -66,15 +68,19 @@ bash scripts/handoff.sh --infer-only  # 复用已有模型
 - **质量融合**：语义 + 热度（+ 评分），权重按平台数据实测，不是论文默认值。
 - 实测（MOOCCube）：纯语义 HitRate@10 0.4432 < 纯热门 0.4930；
   **语义 + 热度融合 0.5758** 才超过热门基线。概率式扩展已实现但默认不启用。
+- **多峰多兴趣（可选）**：用 K 个兴趣向量（多头注意力池化 + `max_k` 打分）表达多峰兴趣；
+  支持用户级灰度、回滚、逐条推荐理由、兴趣诊断与多样性指标；默认仍关闭，
+  真实数据验证后再决定是否扩量。（`edurec-engine/docs/design/multi-interest-status.md`）
 - 已知限制：platform 侧数据量小、行为稀疏；模型收益需要在真实数据上继续验证。
 
 ## 6. 可观测性与契约
 
-- **运行记录**：`recommendation_runs` 记录 run_id / 快照 run_id / 模型 / 生成时间 /
-  导入统计；`recommendations.run_id` 关联到用户。
+- **运行记录**：`recommendation_runs` 记录 run_id / 快照 run_id / 模型 / 召回方式 /
+  灰度模式与比例 / 多兴趣 K / 解释覆盖率 / 诊断 / 生成时间 / 导入统计；
+  `recommendations.run_id` 关联到用户。管理后台「推荐管理」展示这些字段。
 - **效果**：`GET /admin/recommendation-stats` 提供曝光/点击/CTR；
   `cmd/evaluate_recommendations` 对比实际推荐与热门基线。
-- **推荐解释**：信封 `reasons` 落库并在首页卡片透出。
+- **推荐解释**：信封 `reasons` 落库并在首页卡片透出（多兴趣为命中兴趣方向 + 代表历史资源）。
 - **契约**：engine `contracts/v1` 是单一来源；platform
   `scripts/check-contract-sync.sh` 校验 fixture 副本；导入测试用同一份 golden fixture。
 
@@ -98,6 +104,7 @@ bash scripts/handoff.sh --infer-only  # 复用已有模型
 1. **模型收益未被 platform 真实数据证明**：数据量小、行为稀疏；MOOCCube 上纯语义也弱于热门，
    靠融合才超过。
 2. **完成信号（complete）未建模**：当前有 view/click/favorite/曝光，缺「学完」。
-3. **多路召回/学习排序/重排未做**：engine 侧 P2，研究性工作。
+3. **多路召回/学习排序/重排未做**：engine 侧 P2，研究性工作；多峰多兴趣生产化已接入，
+   但真实数据收益仍待更大快照验证。
 4. **batch 时效**：无定时调度、无增量导出；靠人工/外部触发。
 5. **导入保护阈值**：`skipped_*` 异常大时目前只回报计数，不拒绝整批。

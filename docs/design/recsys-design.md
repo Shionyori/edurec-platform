@@ -15,7 +15,7 @@
 |---|---|---|
 | P0 打通链路 | 快照导正文、engine 批量推理入口、handoff 修正、点击/收藏/曝光上报 | ✅ 已完成 |
 | P1 内容结构化 | 资源难度/时长字段、导入映射、快照导出与 engine 读取 | ✅ 已完成 |
-| P2 模型补全 | 多路召回 / 多目标排序 / 重排（engine） | ⏳ 未开始（研究性工作） |
+| P2 模型补全 | 多路召回 / 多目标排序 / 重排（engine）；多峰多兴趣生产化作为语义召回内的增强已可选接入（灰度/回滚/解释/诊断） | ⏳ 多路/精排/重排未开始；多峰多兴趣已可选完成 |
 | P3 评估中心 | 运行记录与可追溯、管理后台效果看板、离线评估命令 | ✅ 已完成 |
 | P4 服务增强 | 结果可追溯、推荐理由透出、注册后兴趣引导（冷启动） | ✅ 已完成 |
 
@@ -25,13 +25,15 @@
 - **链路打通**：`export_snapshot` 导出 `description`/`difficulty`/`duration_minutes`；engine 的 `scripts/run_batch_infer.py` 产出推荐结果 + 旁挂信封；`handoff.sh` 调用真实入口并在交接前跑契约校验。
 - **可追溯**：`recommendation_runs` 记录每次运行的 run_id / 快照 / 模型 / 生成时间 / 导入统计；`recommendations.run_id` 关联到用户。
 - **可解释**：信封 reasons 落库并在首页卡片透出。
-- **可度量**：`GET /admin/recommendation-stats` 提供曝光/点击/CTR；`cmd/evaluate_recommendations` 对比「实际推荐 vs 热门基线」。
+- **可度量**：`GET /admin/recommendation-stats` 提供曝光/点击/CTR；`cmd/evaluate_recommendations` 对比「实际推荐 vs 热门基线」；运行记录与管理后台展示模型/召回方式/灰度/K/解释覆盖率/兴趣诊断，engine 输出 `run_summary.json`。
+- **多峰多兴趣（可选）**：`TOWER_KIND=multi_interest` 训练与用户级灰度（`MULTI_INTEREST_ROLLOUT_PERCENT`），`handoff.sh --rollback` 回滚；信封 `reasons` 落库并在首页卡片透出，主文件契约不变。
 - **冷启动**：`users.interests` + 兴趣兜底 + 首页兴趣引导。
 
 ### 仍未做（P2，engine 侧）
 
-多路召回融合（当前是语义单路 + 质量融合）、学习排序（多目标）、规则重排的显式回归。
-这部分需要实验与调参，属研究性工作，本方案保留接口不变、模型可替换的契约。
+多路召回融合（当前本体仍是语义单路 + 质量融合；多峰多兴趣是同一语义召回内的可选多兴趣增强）、
+学习排序（多目标）、规则重排的显式回归。这部分需要实验与调参，属研究性工作，
+本方案保留接口不变、模型可替换的契约。
 
 ---
 

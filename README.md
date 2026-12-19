@@ -82,6 +82,27 @@ cp model/recommendations.meta.json ../edurec-platform/backend/data/recommendatio
 bash scripts/handoff.sh
 ```
 
+### 多峰多兴趣 / 灰度 / 回滚（可选）
+
+```bash
+# 默认仍为确定性双塔
+bash scripts/handoff.sh
+
+# 全量启用多峰多兴趣（模型保存到 model/multi_interest/，不覆盖 deterministic）
+TOWER_KIND=multi_interest MULTI_INTEREST_K=4 bash scripts/handoff.sh
+
+# 用户级灰度 10%，其余用户走 deterministic 回退
+TOWER_KIND=multi_interest MULTI_INTEREST_K=4 MULTI_INTEREST_ROLLOUT_PERCENT=10 \
+  bash scripts/handoff.sh
+
+# 一键回滚到已保存的 deterministic 模型
+bash scripts/handoff.sh --rollback
+```
+
+多兴趣模型输出逐条推荐理由（命中兴趣方向 + 代表历史资源）、兴趣诊断与运行摘要；
+管理后台「推荐管理」显示召回方式、灰度/回滚、兴趣 K、解释覆盖率与诊断摘要。
+完整说明见 [`docs/guides/data-handoff.md`](docs/guides/data-handoff.md)。
+
 ## 预设方案
 
 ### 从 B 站爬取资源
@@ -111,7 +132,7 @@ bash scripts/handoff.sh
 | `scripts/stop.sh [--with-db]` | 停止服务；`--with-db` 连容器一起停 |
 | `scripts/seed.sh` | 播 sim 假数据（仅离线演示/测试，生产不用） |
 | `scripts/bilibili.sh` | B 站采集+导入（`--dry-run`/`--crawl-only`/`--import-only`） |
-| `scripts/handoff.sh [--infer-only]` | 推荐刷新：导出 → **校验快照** → 训练 → 推理 → **校验产物** → 导入；`--infer-only` 跳过训练 |
+| `scripts/handoff.sh [--infer-only\|--rollback]` | 推荐刷新：导出 → **校验快照** → 训练 → 推理 → **校验产物** → 导入；支持 `TOWER_KIND=multi_interest`、`MULTI_INTEREST_K`、`MULTI_INTEREST_ROLLOUT_PERCENT/SEED` 灰度；`--infer-only` 复用当前模型，`--rollback` 回滚确定性模型 |
 | `scripts/check-contract-sync.sh [--update]` | 校验/同步 platform 侧的契约 fixture 与 engine 单一来源一致 |
 | `scripts/verify-all.sh [--with-frontend]` | 一键验证：engine 测试 + 契约 fixture + 同步检查 + 后端测试（可选前端） |
 | `scripts/mock-users.sh` | 生成模拟用户 + 对现有资源的行为（不引入 sim 资源） |
@@ -133,8 +154,8 @@ bash scripts/handoff.sh
 | 行为 | 浏览/点击/收藏上报、行为历史查询 |
 | 曝光 | 推荐曝光打点（独立于行为，用于 CTR 统计） |
 | 评论 | 展示 B 站爬取的热门评论（只读） |
-| 推荐 | 个性化推荐（engine 结果导入 + 兴趣冷启动 + 热门兜底）、推荐理由、可追溯（run_id） |
-| 推荐运营 | 运行记录、效果看板（曝光/点击/CTR）、离线评估（vs 热门基线） |
+| 推荐 | 个性化推荐（engine 结果导入 + 兴趣冷启动 + 热门兜底）、推荐理由、可追溯（run_id）；可选多峰多兴趣（用户级灰度/回滚/逐条解释） |
+| 推荐运营 | 运行记录（模型/召回方式/灰度/K/解释覆盖率/兴趣诊断）、效果看板（曝光/点击/CTR）、离线评估（vs 热门基线） |
 | 管理后台 | 用户/资源/分类管理、推荐导入与推荐管理 |
 | B 站采集 | 离线批量采集 + 在线搜索/评论爬取 |
 | 数据集导入 | 配置驱动的 json/jsonl/csv 字段映射 → `resources`（`cmd/import_dataset`，见 docs/guides/dataset-import.md） |

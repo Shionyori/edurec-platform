@@ -86,14 +86,23 @@ Redis 在本项目只承载 refresh token。
 ## D. 评估与可观测性
 
 **Q18. 怎么证明推荐有效？**
-engine 侧：离线 HitRate/NDCG/MRR 与纯文本/热门基线对比。
-platform 侧：`recommendation_runs` 记录 run_id / 快照 / 模型 / 生成时间 / 导入统计；
+engine 侧：离线 HitRate/NDCG/MRR 与纯文本/热门基线对比；多兴趣还输出
+`recommendation_diversity`（类目覆盖/熵/有效头数）与 `interest_diagnostics`。
+platform 侧：`recommendation_runs` 记录 run_id / 快照 / 模型 / 召回方式 / 灰度比例 /
+多兴趣 K / 解释覆盖率 / 诊断 / 生成时间 / 导入统计；
 `GET /admin/recommendation-stats` 给曝光/点击/CTR；`cmd/evaluate_recommendations`
 对比实际推荐与热门基线；信封 `reasons` 落库并展示。
 
 **Q19. 推荐结果可追溯吗？**
 可以：每次导入写 `recommendation_runs`，`recommendations.run_id` 关联到用户；
-信封带 `run_id` / `snapshot_run_id` / 模型版本。
+信封带 `run_id` / `snapshot_run_id` / 模型版本 / `rollout` / `diagnostics`。
+
+**Q19b. 多峰多兴趣怎么上线/灰度/回滚？**
+engine 新增可选模型 `tower_kind=multi_interest`（K 头注意力池化 + `max_k` 打分），默认仍为
+`deterministic`。platform 通过 `TOWER_KIND=multi_interest` 与
+`MULTI_INTEREST_ROLLOUT_PERCENT` 灰度；engine 按 `sha256(seed:user_id)` 稳定分桶，未命中
+用户走确定性回退模型，合并成同一份契约主文件；`handoff.sh --rollback` 或
+`--rollout-percent 0` 可全量回退。模型按类型保存目录，互不覆盖。
 
 **Q20. 曝光会不会污染行为正样本？**
 不会。曝光在独立 `resource_impressions` 表，`user_behaviors` 只记录 view/click/favorite。
@@ -146,6 +155,9 @@ platform 侧：`recommendation_runs` 记录 run_id / 快照 / 模型 / 生成时
 ```bash
 # 一键刷新推荐（platform 根目录；engine 默认 ../edurec-engine）
 bash scripts/handoff.sh
+# 多峰多兴趣灰度 / 回滚
+# TOWER_KIND=multi_interest MULTI_INTEREST_K=4 MULTI_INTEREST_ROLLOUT_PERCENT=10 bash scripts/handoff.sh
+# bash scripts/handoff.sh --rollback
 
 # 只校验契约 fixture 是否与 engine 同步
 bash scripts/check-contract-sync.sh
